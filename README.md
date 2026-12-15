@@ -137,6 +137,17 @@ bind-key g display-popup -E -w 80% -h 80% -b rounded -S fg=#565f89 \
 
 Reads config for theme and orgs. Colors match the selected theme. Requires `fzf`.
 
+## JSON output
+
+For launchers and editors that draw their own pickers:
+
+```sh
+gha json runs                          # recent runs of the watched repos, newest first
+gha json jobs owner/repo <run_id>      # jobs of one run, each with its steps
+```
+
+Each prints one JSON array. A run carries `repo`, `workflow`, `branch`, `event`, `actor`, `run_id`, `run_number`, `status`, `conclusion`, `updated_at`, `age` and `url`; a job carries `name`, `status`, `conclusion`, `duration`, `url` and `steps`. No runs prints `[]`. Errors go to stderr with a non-zero exit.
+
 ## Architecture
 
 ```
