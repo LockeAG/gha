@@ -18,6 +18,7 @@ mod config;
 mod events;
 mod fzf;
 mod github;
+mod json;
 mod models;
 mod ui;
 
@@ -110,6 +111,24 @@ enum Command {
     Init,
     /// Print one-line status summary (for tmux status-right, etc.)
     Status,
+    /// Print runs or jobs as JSON, for scripts and custom pickers
+    Json {
+        #[command(subcommand)]
+        mode: JsonMode,
+    },
+}
+
+#[derive(Subcommand)]
+enum JsonMode {
+    /// Recent runs across the watched repos, newest first
+    Runs,
+    /// Jobs and steps of one run
+    Jobs {
+        /// Repository as owner/name
+        repo: String,
+        /// Run id (the run_id field of `gha json runs`)
+        run_id: u64,
+    },
 }
 
 #[derive(Subcommand)]
@@ -287,6 +306,18 @@ async fn main() -> Result<()> {
         return cmd_status(&settings, &client).await;
     }
 
+    if let Some(Command::Json { mode }) = &cli.command {
+        let token = resolve_token(settings.token.clone())?;
+        let client = GithubClient::new(&token, settings.per_page)?;
+        return match mode {
+            JsonMode::Runs => {
+                let (watched, _, _) = resolve_repos(&settings, &client).await?;
+                json::print_runs(&client, &watched).await
+            }
+            JsonMode::Jobs { repo, run_id } => json::print_jobs(&client, repo, *run_id).await,
+        };
+    }
+
     ui::theme::init(&settings.theme);
 
     let token = resolve_token(settings.token.clone())?;
@@ -318,7 +349,7 @@ async fn main() -> Result<()> {
                 }
             }
         }
-        Some(Command::Init) | Some(Command::Status) => unreachable!(),
+        Some(Command::Init) | Some(Command::Status) | Some(Command::Json { .. }) => unreachable!(),
         None => {
             let interval = settings.interval.max(10);
 

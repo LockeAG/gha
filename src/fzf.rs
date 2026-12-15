@@ -285,7 +285,7 @@ fn run_fzf_tabbed(lines: &[String], header: &str, hide_from: usize) -> Result<St
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-async fn fetch_all_runs(client: &GithubClient, repos: &[String]) -> Vec<WorkflowRun> {
+pub(crate) async fn fetch_all_runs(client: &GithubClient, repos: &[String]) -> Vec<WorkflowRun> {
     let futures: Vec<_> = repos
         .iter()
         .map(|repo| client.fetch_runs(repo))
