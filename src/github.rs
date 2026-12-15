@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT};
 
 use crate::models::{JobsResponse, RepoInfo, WorkflowRunsResponse};
@@ -60,7 +61,13 @@ impl GithubClient {
         Ok((body, rl))
     }
 
-    pub async fn fetch_org_repos(&self, owner: &str) -> Result<Vec<RepoInfo>> {
+    /// Lists an owner's repos, most recently pushed first. With `pushed_after`, paging stops
+    /// once a page ends before that time, since later pages can only hold older repos.
+    pub async fn fetch_org_repos(
+        &self,
+        owner: &str,
+        pushed_after: Option<DateTime<Utc>>,
+    ) -> Result<Vec<RepoInfo>> {
         let mut all_repos = Vec::new();
         let mut page = 1u32;
 
@@ -74,7 +81,13 @@ impl GithubClient {
                 let repos: Vec<RepoInfo> = resp.json().await?;
                 let count = repos.len();
                 all_repos.extend(repos);
-                if count < 100 || page >= 3 {
+                let past_cutoff = pushed_after.is_some_and(|cutoff| {
+                    all_repos
+                        .last()
+                        .and_then(|r| r.pushed_at)
+                        .is_none_or(|t| t < cutoff)
+                });
+                if count < 100 || page >= 3 || past_cutoff {
                     break;
                 }
                 page += 1;

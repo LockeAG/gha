@@ -230,17 +230,22 @@ fn install_panic_hook() {
     }));
 }
 
+/// Resolves the repos to watch. `all_org_repos` lists every org repo only when
+/// `full_org_list` is set; otherwise it stops at repos older than the `days` window.
 async fn resolve_repos(
     settings: &Settings,
     client: &GithubClient,
+    full_org_list: bool,
 ) -> Result<(Vec<String>, Vec<String>, Vec<RepoInfo>)> {
     let explicit_repos: Vec<String> = settings.repos.clone();
+    let pushed_after = (!full_org_list && settings.days > 0)
+        .then(|| chrono::Utc::now() - chrono::Duration::days(settings.days as i64));
 
     // Fetch all orgs concurrently
     let org_futures: Vec<_> = settings
         .orgs
         .iter()
-        .map(|org| client.fetch_org_repos(org))
+        .map(|org| client.fetch_org_repos(org, pushed_after))
         .collect();
 
     let org_results = futures::future::join_all(org_futures).await;
@@ -311,7 +316,7 @@ async fn main() -> Result<()> {
         let client = GithubClient::new(&token, settings.per_page)?;
         return match mode {
             JsonMode::Runs => {
-                let (watched, _, _) = resolve_repos(&settings, &client).await?;
+                let (watched, _, _) = resolve_repos(&settings, &client, false).await?;
                 json::print_runs(&client, &watched).await
             }
             JsonMode::Jobs { repo, run_id } => json::print_jobs(&client, repo, *run_id).await,
@@ -326,7 +331,7 @@ async fn main() -> Result<()> {
     match &cli.command {
         Some(Command::Fzf { mode }) => {
             let result = async {
-                let (watched, _, _) = resolve_repos(&settings, &client).await?;
+                let (watched, _, _) = resolve_repos(&settings, &client, false).await?;
                 match mode {
                     FzfMode::Runs { action } => {
                         fzf::pick_run(&client, &watched, action).await
@@ -358,7 +363,7 @@ async fn main() -> Result<()> {
             }
 
             let (watched, explicit_repos, all_org_repos) =
-                resolve_repos(&settings, &client).await?;
+                resolve_repos(&settings, &client, true).await?;
 
             // Clear the loading message before entering TUI
             eprint!("\r\x1b[K");
@@ -397,7 +402,7 @@ async fn main() -> Result<()> {
 }
 
 async fn cmd_status(settings: &Settings, client: &GithubClient) -> Result<()> {
-    let (watched, _, _) = resolve_repos(settings, client).await?;
+    let (watched, _, _) = resolve_repos(settings, client, false).await?;
 
     let futures: Vec<_> = watched.iter().map(|r| client.fetch_runs(r)).collect();
     let results = futures::future::join_all(futures).await;
