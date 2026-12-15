@@ -163,7 +163,7 @@ pub async fn pick_repo(client: &GithubClient, orgs: &[String], _action: &str) ->
 
     let mut all_repos: Vec<RepoInfo> = Vec::new();
     for org in orgs {
-        match client.fetch_org_repos(org).await {
+        match client.fetch_org_repos(org, None).await {
             Ok(repos) => all_repos.extend(repos),
             Err(e) => bail!("Failed to fetch repos for '{org}': {e}"),
         }
